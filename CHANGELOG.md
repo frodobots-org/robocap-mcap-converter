@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Converted the middle head IMU (`robocap_segment{N}_imu_middle.db`) as the
+  optional `/imu/dev0` instead of ignoring it. Caps without it still convert;
+  validation reports whether it is present.
+
 ## 0.4.0 - 2026-09-20
 
 - Added a macOS desktop application built from the same conversion and

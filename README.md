@@ -34,6 +34,7 @@ Drop or mount a timestamped session directory:
   robocap_segment1_video_right.mp4
   robocap_segment1_imu_left.db
   robocap_segment1_imu_right.db
+  robocap_segment1_imu_middle.db               # optional, /imu/dev0
   robowrist_segment1_video_left_down.mp4       # optional
   robowrist_segment1_video_right_down.mp4      # optional
   robowrist_segment1_imu_left.db               # optional

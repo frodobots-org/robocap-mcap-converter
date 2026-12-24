@@ -66,14 +66,17 @@ REQUIRED_IMU_DEVICES: frozenset[str] = frozenset({"1", "2"})
 # `IMUWriter_dev2_session1_...` -> "2". The digit run right after `_dev`.
 _IMU_DEV_RE = re.compile(r"_dev(\d+)")
 
-# Newer 2-IMU capture layout names files `robocap_segment{N}_imu_{side}.db`
+# The newer capture layout names files `robocap_segment{N}_imu_{side}.db`
 # (head) and `robowrist_segment{N}_imu_{side}.db` (wrist) instead of carrying a
 # `_dev{N}` token. This module owns the CANONICAL side→device mapping: head
 # left/right ARE the required dev1/dev2; wrist left/right the optional dev3/dev4.
+# Caps that carry a third head IMU write it as `robocap_..._imu_middle.db`; it
+# takes the optional head slot dev0, so caps without it still convert.
 # (src/cli/export_local.py hardcodes the same values today; it should import
 # these once it is committed.)
-_NEWER_IMU_RE = re.compile(r"(robocap|robowrist)_segment\d+_imu_(left|right)\.db$")
+_NEWER_IMU_RE = re.compile(r"(robocap|robowrist)_segment\d+_imu_(left|middle|right)\.db$")
 _NEWER_IMU_DEVICE: dict[tuple[str, str], str] = {
+    ("robocap", "middle"): "0",
     ("robocap", "left"): "1",
     ("robocap", "right"): "2",
     ("robowrist", "left"): "3",
@@ -104,9 +107,10 @@ def device_number_from_imu_key(key: str) -> str:
     """Parse the device number from an IMU s3_key/filename.
 
     `.../IMUWriter_dev2_session1_segment1.db` -> "2". Also maps the newer
-    `robocap_segment{N}_imu_left.db` -> "1" / `_imu_right.db` -> "2" (head) and
-    `robowrist_..._imu_left/right.db` -> "3"/"4" (wrist). Returns "?" when the
-    filename carries neither naming (e.g. `mag_middle`), so topic/frame_id and
+    `robocap_segment{N}_imu_middle.db` -> "0" / `_imu_left.db` -> "1" /
+    `_imu_right.db` -> "2" (head) and `robowrist_..._imu_left/right.db` ->
+    "3"/"4" (wrist). Returns "?" when the filename carries neither naming
+    (e.g. `mag_middle`, or a wrist `imu_middle`), so topic/frame_id and
     the completeness policy agree on the device label. The `_dev` token must be
     immediately followed by digits — guarding against substrings like
     `no_device` that merely contain `_dev`."""
@@ -116,7 +120,7 @@ def device_number_from_imu_key(key: str) -> str:
         return match.group(1)
     newer = _NEWER_IMU_RE.search(fname)
     if newer:
-        return _NEWER_IMU_DEVICE[(newer.group(1), newer.group(2))]
+        return _NEWER_IMU_DEVICE.get((newer.group(1), newer.group(2)), "?")
     return "?"
 
 

@@ -21,7 +21,7 @@ _OLD_VIDEO = re.compile(
     re.IGNORECASE,
 )
 _NEW_IMU = re.compile(
-    r"^(?P<rig>robocap|robowrist)_segment(?P<segment>\d+)_imu_(?P<side>left|right)\.db$",
+    r"^(?P<rig>robocap|robowrist)_segment(?P<segment>\d+)_imu_(?P<side>left|middle|right)\.db$",
     re.IGNORECASE,
 )
 _OLD_IMU = re.compile(
@@ -48,7 +48,9 @@ def is_supported_capture_file(path: str | Path) -> bool:
     name = path.name
     if name.endswith(".normalized.mp4") or name.endswith(".mcap"):
         return False
-    return any(pattern.match(name) for pattern in (_NEW_VIDEO, _OLD_VIDEO, _NEW_IMU, _OLD_IMU))
+    if _NEW_IMU.match(name):
+        return device_number_from_imu_key(name) != "?"
+    return any(pattern.match(name) for pattern in (_NEW_VIDEO, _OLD_VIDEO, _OLD_IMU))
 
 
 def _timestamped_ancestor(path: Path, boundary: Path | None = None) -> Path | None:
@@ -245,12 +247,13 @@ def scan_session(
             continue
 
         match = _NEW_IMU.match(name)
-        if match:
+        device = device_number_from_imu_key(name) if match else "?"
+        if match and device != "?":
             segment = int(match.group("segment"))
             imus[segment].append(IMUInput(
                 path=path,
                 segment=segment,
-                device=device_number_from_imu_key(name),
+                device=device,
                 rig=match.group("rig").lower(),
                 side=match.group("side").lower(),
             ))
@@ -333,6 +336,14 @@ def _structural_checks(segment: SegmentInput) -> list[CheckResult]:
             Severity.PASSED,
             "Required head IMUs dev1 and dev2 are present.",
         ))
+
+    out.append(CheckResult(
+        "segment.imu.head_middle_presence",
+        Severity.INFO,
+        "Optional middle head IMU dev0 is "
+        + ("present." if "0" in devices else "not present."),
+        measured={"present": "0" in devices},
+    ))
 
     wrist_devices = sorted(devices & {"3", "4"})
     out.append(CheckResult(
