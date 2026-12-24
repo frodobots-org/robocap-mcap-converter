@@ -3,9 +3,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
+from robocap_to_mcap.engine.imu_reader import device_number_from_imu_key
 from robocap_to_mcap.models import Severity
 from robocap_to_mcap.scanner import (
     discover_session_roots,
+    is_supported_capture_file,
     normalize_robocap_id,
     scan_session,
 )
@@ -31,6 +33,7 @@ def test_scan_groups_new_rig_files_and_parses_full_utc_anchor(tmp_path: Path) ->
     for rig in ("robocap", "robowrist"):
         for side in ("left", "right"):
             _touch(root / rig / f"{rig}_segment1_imu_{side}.db")
+    _touch(root / "robocap_segment1_imu_middle.db")
     _touch(root / "robocap_segment1_mag_middle.db")
 
     session = scan_session(root)
@@ -43,9 +46,12 @@ def test_scan_groups_new_rig_files_and_parses_full_utc_anchor(tmp_path: Path) ->
         "left-eye", "right-eye", "left-front", "right-front", "left", "right",
         "left_down", "right_down",
     }
-    assert {imu.device for imu in segment.imus} == {"1", "2", "3", "4"}
+    assert {imu.device for imu in segment.imus} == {"0", "1", "2", "3", "4"}
     assert not segment.errors
-    assert any(check.check_id == "session.files.ignored" for check in session.checks)
+    ignored = next(check for check in session.checks if check.check_id == "session.files.ignored")
+    assert [Path(path).name for path in ignored.files] == ["robocap_segment1_mag_middle.db"]
+    middle = next(c for c in segment.checks if c.check_id == "segment.imu.head_middle_presence")
+    assert middle.measured == {"present": True}
 
 
 def test_scan_reports_missing_timestamp_duplicate_camera_and_required_imu(tmp_path: Path) -> None:
@@ -134,3 +140,23 @@ def test_bulk_discovery_accepts_multiple_sessions_and_ignores_outputs(tmp_path: 
         first.resolve(),
         second.resolve(),
     ]
+
+
+def test_middle_head_imu_is_optional_dev0_and_wrist_middle_stays_ignored(tmp_path: Path) -> None:
+    root = tmp_path / "75cd2758f7384110_20260720_034459_session6"
+    _touch(root / "robocap_segment1_video_left_eye.mp4")
+    _touch(root / "robocap_segment1_imu_left.db")
+    _touch(root / "robocap_segment1_imu_right.db")
+    _touch(root / "robowrist_segment1_imu_middle.db")
+
+    session = scan_session(root)
+    segment = session.segments[0]
+
+    assert {imu.device for imu in segment.imus} == {"1", "2"}
+    assert not segment.errors
+    middle = next(c for c in segment.checks if c.check_id == "segment.imu.head_middle_presence")
+    assert middle.measured == {"present": False}
+    assert is_supported_capture_file("robocap_segment1_imu_middle.db")
+    assert not is_supported_capture_file("robowrist_segment1_imu_middle.db")
+    assert device_number_from_imu_key("a/robocap_segment3_imu_middle.db") == "0"
+    assert device_number_from_imu_key("robowrist_segment1_imu_middle.db") == "?"

@@ -58,6 +58,7 @@ def test_real_session_converts_to_verified_mcap_without_calibration(tmp_path: Pa
     _video(session / "robocap_segment1_video_right_eye.mp4", "blue")
     _imu(session / "robocap_segment1_imu_left.db", 1)
     _imu(session / "robocap_segment1_imu_right.db", 2)
+    _imu(session / "robocap_segment1_imu_middle.db", 3)
 
     assert main([str(session), "--video-workers", "2"]) == 0
 
@@ -67,6 +68,7 @@ def test_real_session_converts_to_verified_mcap_without_calibration(tmp_path: Pa
     assert profile.topics["/top-right-camera/image-raw"].message_count == 30
     assert profile.topics["/imu/dev1"].message_count > 0
     assert profile.topics["/imu/dev2"].message_count > 0
+    assert profile.topics["/imu/dev0"].message_count > 0
     assert "/tf-static" not in profile.topics
 
     with output.open("rb") as stream:
